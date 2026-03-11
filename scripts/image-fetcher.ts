@@ -9,10 +9,14 @@
 import { writeFileSync } from 'fs'
 import { join } from 'path'
 import sharp from 'sharp'
+import { GoogleGenAI } from '@google/genai'
 
 const UNSPLASH_ACCESS_KEY = process.env.UNSPLASH_ACCESS_KEY || ''
 
-// AI 图片生成配置（使用 doocs 免费代理）
+// AI 图片生成配置（默认使用 Google GenAI nano banana）
+const GENAI_IMAGE_MODEL = process.env.GENAI_IMAGE_MODEL || 'imagen-3.0-fast-generate-001'
+
+// 备选：doocs 免费代理（GenAI 不可用时回退）
 const AI_IMAGE_ENDPOINT = 'https://proxy-ai.doocs.org/v1'
 const AI_IMAGE_MODEL = 'Kwai-Kolors/Kolors'
 
@@ -29,11 +33,57 @@ export interface ImageResult {
 // ============================================================================
 
 /**
- * 使用 AI 生成图片
+ * 使用 Google GenAI (nano banana) 生成图片
+ * 返回 data URL（base64）
+ */
+async function generateGenAIImage(prompt: string): Promise<ImageResult | null> {
+  const apiKey = process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY
+  if (!apiKey) {
+    return null
+  }
+
+  try {
+    const ai = new GoogleGenAI({ apiKey })
+    const response = await ai.models.generateImages({
+      model: GENAI_IMAGE_MODEL,
+      prompt: `${prompt}. High quality, professional.`,
+      config: { numberOfImages: 1 },
+    })
+
+    const imageBytes = response.generatedImages?.[0]?.image?.imageBytes
+    if (!imageBytes) {
+      console.warn(`⚠️  GenAI 未返回图片数据\n`)
+      return null
+    }
+
+    console.log(`✅ GenAI 图片生成成功\n`)
+    return {
+      url: `data:image/png;base64,${imageBytes}`,
+      alt: prompt,
+      author: 'AI Generated',
+      source: 'Google GenAI nano banana',
+      isAIGenerated: true,
+    }
+  } catch (error) {
+    console.warn(`⚠️  GenAI 图片生成失败: ${error}，回退到 Kolors\n`)
+    return null
+  }
+}
+
+/**
+ * 使用 AI 生成图片（GenAI 优先，失败则回退到 Kolors）
  */
 async function generateAIImage(prompt: string): Promise<ImageResult | null> {
   console.log(`🎨 尝试使用 AI 生成图片: ${prompt.substring(0, 50)}...\n`)
-  
+
+  // 1. 优先使用 Google GenAI nano banana
+  const genaiImage = await generateGenAIImage(prompt)
+  if (genaiImage) {
+    return genaiImage
+  }
+
+  // 2. 回退到 Kolors（doocs 代理）
+  console.log(`📸 回退到 Kolors 代理生成图片...\n`)
   try {
     const response = await fetch(`${AI_IMAGE_ENDPOINT}/images/generations`, {
       method: 'POST',
@@ -49,17 +99,17 @@ async function generateAIImage(prompt: string): Promise<ImageResult | null> {
     })
 
     if (!response.ok) {
-      console.warn(`⚠️  AI 图片生成失败: ${response.status}，回退到 Unsplash\n`)
+      console.warn(`⚠️  Kolors 图片生成失败: ${response.status}，回退到 Unsplash\n`)
       return null
     }
 
     const data = await response.json() as any
-    
+
     // API 返回格式：{ images: [{ url: ... }], data: [{ url: ... }] }
     const imageUrl = data.images?.[0]?.url || data.data?.[0]?.url
-    
+
     if (imageUrl) {
-      console.log(`✅ AI 图片生成成功\n`)
+      console.log(`✅ Kolors 图片生成成功\n`)
       return {
         url: imageUrl,
         alt: prompt,
@@ -68,11 +118,11 @@ async function generateAIImage(prompt: string): Promise<ImageResult | null> {
         isAIGenerated: true,
       }
     }
-    
-    console.warn(`⚠️  AI 返回数据格式错误，回退到 Unsplash\n`)
+
+    console.warn(`⚠️  Kolors 返回数据格式错误，回退到 Unsplash\n`)
     return null
   } catch (error) {
-    console.warn(`⚠️  AI 图片生成失败: ${error}，回退到 Unsplash\n`)
+    console.warn(`⚠️  Kolors 图片生成失败: ${error}，回退到 Unsplash\n`)
     return null
   }
 }
@@ -328,14 +378,25 @@ export async function downloadImage(
   outputPath?: string
 ): Promise<Buffer> {
   try {
-    const response = await fetch(url)
+    let buffer: Buffer
 
-    if (!response.ok) {
-      throw new Error(`下载失败: ${response.status}`)
+    if (url.startsWith('data:')) {
+      // 处理 base64 data URL（来自 GenAI 等）
+      const base64Data = url.split(',')[1]
+      if (!base64Data) {
+        throw new Error('无效的 data URL')
+      }
+      buffer = Buffer.from(base64Data, 'base64')
+    } else {
+      const response = await fetch(url)
+
+      if (!response.ok) {
+        throw new Error(`下载失败: ${response.status}`)
+      }
+
+      const arrayBuffer = await response.arrayBuffer()
+      buffer = Buffer.from(arrayBuffer)
     }
-
-    const arrayBuffer = await response.arrayBuffer()
-    let buffer = Buffer.from(arrayBuffer)
 
     // 使用 sharp 调整尺寸并转换为 JPEG（微信封面推荐 900x383，2.35:1 比例）
     buffer = await sharp(buffer)

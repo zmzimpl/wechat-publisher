@@ -7,6 +7,7 @@
 
 import { writeFileSync } from 'fs'
 import { join } from 'path'
+import { GoogleGenAI } from '@google/genai'
 
 // ============================================================================
 // 配置
@@ -18,28 +19,35 @@ export interface AIImageConfig {
   apiKey?: string  // 内置服务不需要
 }
 
-// 默认使用 doocs 内置免费服务
+// 默认使用 Google GenAI nano banana
 export const DEFAULT_IMAGE_CONFIG: AIImageConfig = {
-  endpoint: 'https://proxy-ai.doocs.org/v1',
-  model: 'Kwai-Kolors/Kolors',
+  endpoint: 'genai',
+  model: process.env.GENAI_IMAGE_MODEL || 'imagen-3.0-fast-generate-001',
 }
 
 // 可用的图片模型
 export const IMAGE_MODELS = {
+  // Google GenAI（Imagen nano banana，需要 GOOGLE_API_KEY）
+  genai_nano_banana: {
+    name: 'GenAI nano banana',
+    model: process.env.GENAI_IMAGE_MODEL || 'imagen-3.0-fast-generate-001',
+    endpoint: 'genai',
+  },
+
   // 免费模型（通过 doocs 代理）
   kolors: {
     name: 'Kolors（免费）',
     model: 'Kwai-Kolors/Kolors',
     endpoint: 'https://proxy-ai.doocs.org/v1',
   },
-  
+
   // 硅基流动（需要 API Key）
   siliconflow_qwen: {
     name: 'Qwen-Image',
     model: 'Qwen/Qwen-Image',
     endpoint: 'https://api.siliconflow.cn/v1',
   },
-  
+
   // OpenAI（需要 API Key）
   dall_e_3: {
     name: 'DALL-E 3',
@@ -49,6 +57,39 @@ export const IMAGE_MODELS = {
 } as const
 
 export type ImageModelKey = keyof typeof IMAGE_MODELS
+
+// ============================================================================
+// Google GenAI 图片生成
+// ============================================================================
+
+/**
+ * 使用 Google GenAI (nano banana) 生成图片
+ * 返回 base64 data URL
+ */
+async function generateImageWithGenAI(
+  prompt: string,
+  model: string
+): Promise<string> {
+  const apiKey = process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY
+  if (!apiKey) {
+    throw new Error('未配置 GOOGLE_API_KEY，无法使用 GenAI 图片生成')
+  }
+
+  const ai = new GoogleGenAI({ apiKey })
+
+  const response = await ai.models.generateImages({
+    model,
+    prompt,
+    config: { numberOfImages: 1 },
+  })
+
+  const imageBytes = response.generatedImages?.[0]?.image?.imageBytes
+  if (!imageBytes) {
+    throw new Error('GenAI 未返回图片数据')
+  }
+
+  return `data:image/png;base64,${imageBytes}`
+}
 
 // ============================================================================
 // 图片生成
@@ -74,17 +115,25 @@ export interface ImageGenerationResult {
 export async function generateImage(
   options: ImageGenerationOptions
 ): Promise<ImageGenerationResult> {
-  const modelConfig = IMAGE_MODELS[options.model || 'kolors']
-  
+  const modelKey = options.model || 'genai_nano_banana'
+  const modelConfig = IMAGE_MODELS[modelKey]
+
   console.log(`🎨 生成图片: ${options.prompt.substring(0, 50)}...`)
   console.log(`   模型: ${modelConfig.name}`)
-  
+
   try {
+    // Google GenAI 路径
+    if (modelConfig.endpoint === 'genai') {
+      const dataUrl = await generateImageWithGenAI(options.prompt, modelConfig.model)
+      console.log(`✅ 图片生成成功 (GenAI)\n`)
+      return { url: dataUrl }
+    }
+
+    // OpenAI 兼容接口路径（kolors、siliconflow、dall-e 等）
     const response = await fetch(`${modelConfig.endpoint}/images/generations`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        // 内置服务不需要 API Key
         ...(process.env.OPENAI_API_KEY && {
           'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`
         }),
@@ -104,20 +153,20 @@ export async function generateImage(
     }
 
     const data = await response.json() as any
-    
+
     if (data.data && data.data.length > 0) {
       const imageUrl = data.data[0].url
       const revisedPrompt = data.data[0].revised_prompt
-      
+
       console.log(`✅ 图片生成成功`)
       console.log(`   URL: ${imageUrl}\n`)
-      
+
       return {
         url: imageUrl,
         revisedPrompt,
       }
     }
-    
+
     throw new Error('未返回图片 URL')
   } catch (error) {
     console.error(`❌ 图片生成失败: ${error}\n`)
@@ -166,7 +215,7 @@ export async function generateCoverImage(
     prompt,
     size: '1792x1024',  // 横版封面
     quality: 'standard',
-    model: 'kolors',
+    model: 'genai_nano_banana',
   })
 }
 
@@ -209,7 +258,7 @@ export async function generateArticleImage(
     prompt,
     size: '1024x1024',
     quality: 'standard',
-    model: 'kolors',
+    model: 'genai_nano_banana',
   })
 }
 
@@ -233,7 +282,7 @@ export async function generateMultipleImages(
     try {
       const result = await generateImage({
         prompt: prompts[i],
-        model: 'kolors',
+        model: 'genai_nano_banana',
       })
       results.push(result)
       

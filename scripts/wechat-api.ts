@@ -10,6 +10,17 @@
  */
 
 import * as crypto from 'crypto'
+import { Agent } from 'undici'
+
+// 微信接口中转代理（避免本地 IP 白名单限制）
+const WECHAT_API_BASE = 'https://43.128.252.74:18743'
+
+// 使用自定义 Agent 跳过 IP 证书验证
+const wechatAgent = new Agent({ connect: { rejectUnauthorized: false } })
+
+async function wechatFetch(url: string, init?: RequestInit): Promise<Response> {
+  return fetch(url, { ...init, dispatcher: wechatAgent } as any) as Promise<Response>
+}
 
 export interface WeChatConfig {
   appId: string
@@ -58,10 +69,10 @@ export async function getAccessToken(config: WeChatConfig): Promise<string> {
     return cachedToken.token
   }
 
-  const url = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${config.appId}&secret=${config.appSecret}`
+  const url = `${WECHAT_API_BASE}/cgi-bin/token?grant_type=client_credential&appid=${config.appId}&secret=${config.appSecret}`
 
   try {
-    const response = await fetch(url)
+    const response = await wechatFetch(url)
     const data = await response.json() as AccessTokenResponse
 
     if (data.errcode) {
@@ -90,7 +101,7 @@ export async function uploadImage(
   imagePathOrBuffer: string | Buffer,
   filename?: string
 ): Promise<string> {
-  const url = `https://api.weixin.qq.com/cgi-bin/media/uploadimg?access_token=${accessToken}`
+  const url = `${WECHAT_API_BASE}/cgi-bin/media/uploadimg?access_token=${accessToken}`
 
   try {
     let buffer: Buffer
@@ -114,7 +125,7 @@ export async function uploadImage(
       Buffer.from(`\r\n--${boundary}--\r\n`)
     ])
 
-    const response = await fetch(url, {
+    const response = await wechatFetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': `multipart/form-data; boundary=${boundary}`
@@ -144,7 +155,7 @@ export async function uploadArticleImage(
   imagePathOrBuffer: string | Buffer,
   filename?: string
 ): Promise<string> {
-  const url = `https://api.weixin.qq.com/cgi-bin/media/uploadimg?access_token=${accessToken}`
+  const url = `${WECHAT_API_BASE}/cgi-bin/media/uploadimg?access_token=${accessToken}`
 
   try {
     let buffer: Buffer
@@ -183,7 +194,7 @@ export async function uploadArticleImage(
       Buffer.from(`\r\n--${boundary}--\r\n`)
     ])
 
-    const response = await fetch(url, {
+    const response = await wechatFetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': `multipart/form-data; boundary=${boundary}`
@@ -215,7 +226,7 @@ export async function uploadTempMedia(
   filename?: string,
   type: 'image' | 'thumb' = 'image'
 ): Promise<string> {
-  const url = `https://api.weixin.qq.com/cgi-bin/media/upload?access_token=${accessToken}&type=${type}`
+  const url = `${WECHAT_API_BASE}/cgi-bin/media/upload?access_token=${accessToken}&type=${type}`
 
   try {
     let buffer: Buffer
@@ -253,7 +264,7 @@ export async function uploadTempMedia(
       Buffer.from(`\r\n--${boundary}--\r\n`)
     ])
 
-    const response = await fetch(url, {
+    const response = await wechatFetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': `multipart/form-data; boundary=${boundary}`
@@ -286,7 +297,7 @@ export async function uploadPermanentMaterial(
   filename?: string,
   type: 'image' | 'thumb' = 'image'
 ): Promise<{ media_id: string; url: string }> {
-  const url = `https://api.weixin.qq.com/cgi-bin/material/add_material?access_token=${accessToken}&type=${type}`
+  const url = `${WECHAT_API_BASE}/cgi-bin/material/add_material?access_token=${accessToken}&type=${type}`
 
   try {
     let buffer: Buffer
@@ -325,7 +336,7 @@ export async function uploadPermanentMaterial(
       Buffer.from(`\r\n--${boundary}--\r\n`)
     ])
 
-    const response = await fetch(url, {
+    const response = await wechatFetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': `multipart/form-data; boundary=${boundary}`
@@ -369,7 +380,7 @@ export async function createDraft(
     only_fans_can_comment?: number
   }>
 ): Promise<string> {
-  const url = `https://api.weixin.qq.com/cgi-bin/draft/add?access_token=${accessToken}`
+  const url = `${WECHAT_API_BASE}/cgi-bin/draft/add?access_token=${accessToken}`
 
   try {
     // 构建文章数据
@@ -400,7 +411,7 @@ export async function createDraft(
       return data
     })
 
-    const response = await fetch(url, {
+    const response = await wechatFetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
@@ -435,10 +446,10 @@ export async function publishDraft(
   accessToken: string,
   mediaId: string
 ): Promise<string> {
-  const url = `https://api.weixin.qq.com/cgi-bin/freepublish/submit?access_token=${accessToken}`
+  const url = `${WECHAT_API_BASE}/cgi-bin/freepublish/submit?access_token=${accessToken}`
 
   try {
-    const response = await fetch(url, {
+    const response = await wechatFetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
@@ -473,10 +484,10 @@ export async function getPublishStatus(
   article_id?: string
   fail_idx?: number[]
 }> {
-  const url = `https://api.weixin.qq.com/cgi-bin/freepublish/get?access_token=${accessToken}`
+  const url = `${WECHAT_API_BASE}/cgi-bin/freepublish/get?access_token=${accessToken}`
 
   try {
-    const response = await fetch(url, {
+    const response = await wechatFetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
