@@ -22,7 +22,7 @@ export interface AIImageConfig {
 // 默认使用 Google GenAI nano banana
 export const DEFAULT_IMAGE_CONFIG: AIImageConfig = {
   endpoint: 'genai',
-  model: process.env.GENAI_IMAGE_MODEL || 'imagen-3.0-fast-generate-001',
+  model: process.env.GENAI_IMAGE_MODEL || 'gemini-3.1-flash-image-preview',
 }
 
 // 可用的图片模型
@@ -30,7 +30,7 @@ export const IMAGE_MODELS = {
   // Google GenAI（Imagen nano banana，需要 GOOGLE_API_KEY）
   genai_nano_banana: {
     name: 'GenAI nano banana',
-    model: process.env.GENAI_IMAGE_MODEL || 'imagen-3.0-fast-generate-001',
+    model: process.env.GENAI_IMAGE_MODEL || 'gemini-3.1-flash-image-preview',
     endpoint: 'genai',
   },
 

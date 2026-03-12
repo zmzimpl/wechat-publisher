@@ -14,7 +14,7 @@ import { GoogleGenAI } from '@google/genai'
 const UNSPLASH_ACCESS_KEY = process.env.UNSPLASH_ACCESS_KEY || ''
 
 // AI 图片生成配置（默认使用 Google GenAI nano banana）
-const GENAI_IMAGE_MODEL = process.env.GENAI_IMAGE_MODEL || 'imagen-3.0-fast-generate-001'
+const GENAI_IMAGE_MODEL = process.env.GENAI_IMAGE_MODEL || 'gemini-3.1-flash-image-preview'
 
 // 备选：doocs 免费代理（GenAI 不可用时回退）
 const AI_IMAGE_ENDPOINT = 'https://proxy-ai.doocs.org/v1'
